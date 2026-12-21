@@ -14,7 +14,7 @@ PostgreSQL using Npgsql binary `COPY`. PgYeet reuses the mapping already defined
 `DbContext`—table, columns, store types, and value converters—and provides a direct streaming
 path plus optional identity/serial key write-back.
 
-> **PgYeet 2.0 targets .NET 11 and EF Core/Npgsql 11.**
+> **PgYeet 2.1 targets .NET 11 and EF Core/Npgsql 11.**
 > The supported public API follows [Semantic Versioning](https://semver.org/): breaking compatibility
 > changes require a new major version.
 
@@ -35,19 +35,19 @@ also covers [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md) and
 
 ## Install
 
-The examples below install the released package. This branch also describes changes listed
-under [Unreleased](CHANGELOG.md#unreleased). For the exact behavior of 2.0.0, use its
-[tagged usage guide](https://github.com/jecacs/PgYeet/blob/v2.0.0/docs/USAGE.md).
+The examples below target PgYeet 2.1.0. These pages describe the source at this revision.
+For the exact behavior of the installed package, use its
+[tagged usage guide](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/USAGE.md).
 
 ```bash
-dotnet add package PgYeet --version 2.0.0
+dotnet add package PgYeet --version 2.1.0
 ```
 
 ```xml
-<PackageReference Include="PgYeet" Version="2.0.0" />
+<PackageReference Include="PgYeet" Version="2.1.0" />
 ```
 
-PgYeet 2.0 targets .NET 11:
+PgYeet 2.1 targets .NET 11:
 
 | Target framework | EF Core | Npgsql EF Core provider |
 | --- | --- | --- |
@@ -145,9 +145,9 @@ retrying a non-idempotent insert can create duplicates.
 
 ## Supported mappings
 
-The 2.0 contract is intentionally explicit:
+The 2.1 contract is intentionally explicit:
 
-| Mapping | 2.0 support |
+| Mapping | 2.1 support |
 | --- | --- |
 | One entity mapped to one PostgreSQL table | Yes |
 | Scalar CLR-backed properties | Yes |

@@ -66,7 +66,7 @@ These are the repository's CI quality gates. Locked restore and NuGet audit fail
 blockers; do not regenerate a lock file or suppress an advisory without reviewing the dependency
 change. The package smoke test in CI additionally consumes the exact packed `.nupkg` from a
 `net11.0` application, with its own locked dependency graph and real PostgreSQL inserts/rollback.
-Run it locally with `bash scripts/test-package.sh artifacts/PgYeet.2.0.0.nupkg` after packing.
+Run it locally with `bash scripts/test-package.sh artifacts/PgYeet.2.1.0.nupkg` after packing.
 
 `ReleaseWorkflowTests` exercises staging and retry recovery with local command fixtures as part of
 the normal xUnit run. It executes the release workflow's Bash steps without contacting GitHub or NuGet.

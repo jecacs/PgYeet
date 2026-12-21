@@ -12,7 +12,7 @@ body:
     id: pgyeet-version
     attributes:
       label: PgYeet version
-      placeholder: 2.0.0
+      placeholder: 2.1.0
     validations:
       required: true
 

@@ -7,14 +7,14 @@ duplicate mapping and no bulk-specific attributes.
 ## Install
 
 ```bash
-dotnet add package PgYeet --version 2.0.0
+dotnet add package PgYeet --version 2.1.0
 ```
 
 ```xml
-<PackageReference Include="PgYeet" Version="2.0.0" />
+<PackageReference Include="PgYeet" Version="2.1.0" />
 ```
 
-PgYeet 2.0 targets .NET 11:
+PgYeet 2.1 targets .NET 11:
 
 | Target framework | EF Core | Npgsql EF Core provider |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ property value, so EF Core's `SaveChanges` sentinel behavior does not apply.
 Owned and complex types, inheritance/table splitting, required shadow properties without a database
 value, field-only properties, identity keys without a CLR getter/setter, composite generated keys, descending/cyclic
 identities, non-key identity columns, and
-non-identity store-generated keys are outside the 2.0 contract.
+non-identity store-generated keys are outside the 2.1 contract.
 Identity-rewriting `BEFORE INSERT` triggers are also unsupported because returned keys cannot be
 correlated safely with the input objects. Separate inserts executed by triggers are outside the
 returned count.
@@ -106,10 +106,10 @@ providers other than PostgreSQL/Npgsql.
 
 ## Learn more
 
-- [Usage guide](https://github.com/jecacs/PgYeet/blob/main/docs/USAGE.md)
-- [Troubleshooting](https://github.com/jecacs/PgYeet/blob/main/docs/TROUBLESHOOTING.md)
-- [Project documentation](https://github.com/jecacs/PgYeet/blob/main/docs/README.md)
-- [Benchmarks and methodology](https://github.com/jecacs/PgYeet/blob/main/docs/BENCHMARKS.md)
-- [Changelog](https://github.com/jecacs/PgYeet/blob/main/CHANGELOG.md)
+- [Usage guide](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/USAGE.md)
+- [Troubleshooting](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/TROUBLESHOOTING.md)
+- [Project documentation](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/README.md)
+- [Benchmarks and methodology](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/BENCHMARKS.md)
+- [Changelog](https://github.com/jecacs/PgYeet/blob/v2.1.0/CHANGELOG.md)
 - [Security policy](https://github.com/jecacs/PgYeet/blob/main/SECURITY.md)
 - [GitHub repository](https://github.com/jecacs/PgYeet)

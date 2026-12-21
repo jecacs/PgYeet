@@ -6,7 +6,7 @@ Start with the [minimal EF model](USAGE.md#minimal-model) and the
 
 **Which version are you using?** These pages describe the source at the revision you are reading.
 For an installed package, use the guide at the matching tag, for example
-[the 2.0.0 usage guide](https://github.com/jecacs/PgYeet/blob/v2.0.0/docs/USAGE.md).
+[the 2.1.0 usage guide](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/USAGE.md).
 The [changelog](../CHANGELOG.md) separates unreleased changes from shipped behavior.
 
 ## Using PgYeet

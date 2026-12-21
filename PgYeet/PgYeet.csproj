@@ -7,7 +7,7 @@
     <EnablePackageValidation>true</EnablePackageValidation>
 
     <PackageId>PgYeet</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Authors>Yevhen Koval</Authors>
     <Copyright>Copyright (c) 2026 Yevhen Koval</Copyright>
     <Title>PgYeet — bulk insert for EF Core on PostgreSQL</Title>
@@ -16,7 +16,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>https://github.com/jecacs/PgYeet/blob/v2.0.0/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>https://github.com/jecacs/PgYeet/blob/v2.1.0/CHANGELOG.md</PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/jecacs/PgYeet</RepositoryUrl>
     <PackageProjectUrl>https://github.com/jecacs/PgYeet</PackageProjectUrl>
