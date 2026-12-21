@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Npgsql;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 
 namespace PgYeet;
 
@@ -18,13 +19,17 @@ internal sealed record EfIdentity<T>(
     string Column,
     Action<long> ValidateReserved,
     Action<T, long> AssignReserved,
-    Func<T, object?> ReadCurrent,
-    Action<T, object?> Restore);
+    Func<IReadOnlyList<T>, CancellationToken, Action<int>> CaptureOriginalKeys);
 
 internal sealed record EfTableInfo<T>(
     string QuotedTable,
     IReadOnlyList<EfColumn<T>> InsertColumns,
-    EfIdentity<T>? Identity);
+    EfIdentity<T>? Identity,
+    string DirectCopySql,
+    string[] ColumnNames,
+    string[] StoreTypes,
+    string ColumnList,
+    string ColumnDefinitions);
 
 /// <summary>Builds and caches the COPY mapping for an entity type from its EF Core model.</summary>
 internal static class EfModel
@@ -63,8 +68,10 @@ internal static class EfModel
                 NpgsqlValueGenerationStrategy.SerialColumn)
                 throw new NotSupportedException(
                     $"PgYeet: non-primary-key property '{entityType.DisplayName()}.{property.Name}' is a " +
-                    "PostgreSQL identity/serial column. PgYeet 1.x supports database-generated values only " +
+                    "PostgreSQL identity/serial column. PgYeet supports database-generated values only " +
                     "for a single-column primary key.");
+
+            if (IsProviderGenerated(property, store)) continue;
 
             if (property.PropertyInfo is not { } propertyInfo)
             {
@@ -109,8 +116,7 @@ internal static class EfModel
                 identityProperty.GetColumnName(store)!,
                 validate,
                 assign,
-                idInfo.GetValue,
-                idInfo.SetValue);
+                BuildKeySnapshot<T>(idInfo));
         }
         else if (identityProperty is not null)
         {
@@ -119,10 +125,45 @@ internal static class EfModel
                 "to a CLR property with a getter and setter for generated-key write-back.");
         }
 
+        var quotedTable = QuoteQualified(entityType.GetSchema(), entityType.GetTableName()!);
+        var columnList = string.Join(", ", columns.Select(c => QuoteIdent(c.Name)));
+
         return new EfTableInfo<T>(
-            QuoteQualified(entityType.GetSchema(), entityType.GetTableName()!),
+            quotedTable,
             columns,
-            identity);
+            identity,
+            $"COPY {quotedTable} ({columnList}) FROM STDIN (FORMAT BINARY)",
+            columns.Select(c => c.Name).ToArray(),
+            columns.Select(c => c.StoreType).ToArray(),
+            columnList,
+            string.Join(", ", columns.Select(c => $"{QuoteIdent(c.Name)} {c.StoreType}")));
+    }
+
+    private static bool IsProviderGenerated(IReadOnlyProperty property, StoreObjectIdentifier store)
+    {
+        var generated = property.ValueGenerated == ValueGenerated.OnAddOrUpdate
+                        && property.GetBeforeSaveBehavior() == PropertySaveBehavior.Ignore;
+
+        var providerType = property.FindTypeMapping()?.Converter?.ProviderClrType
+                           ?? property.GetValueConverter()?.ProviderClrType
+                           ?? property.ClrType;
+
+        providerType = Nullable.GetUnderlyingType(providerType) ?? providerType;
+
+        if (property.GetColumnName(store) == "xmin")
+        {
+            if (generated && property.IsConcurrencyToken
+                          && providerType == typeof(uint) && property.GetColumnType() == "xid")
+                return true;
+
+            throw new NotSupportedException(
+                $"PgYeet: '{property.DeclaringType.DisplayName()}.{property.Name}' maps to system column " +
+                "'xmin' without the supported uint/xid row-version mapping. Configure it with IsRowVersion().");
+        }
+
+        // Npgsql removes generated-search annotations from the runtime model. Its final
+        // generation/save behavior and tsvector mapping still identify the server-owned value.
+        return generated && providerType == typeof(NpgsqlTsVector) && property.GetColumnType() == "tsvector";
     }
 
     /// <summary>
@@ -246,9 +287,10 @@ internal static class EfModel
         IReadOnlyProperty property,
         PropertyInfo propertyInfo, string dataTypeName)
     {
-        // HasConversion can surface either as an explicit converter or only via the type mapping:
-        // in the runtime model GetValueConverter() is often null while the mapping still carries it.
-        var converter = property.GetValueConverter() ?? property.FindTypeMapping()?.Converter;
+        // The final mapping composes application and provider conversions; the explicit
+        // converter can stop at an intermediate CLR type that cannot be sent to PostgreSQL.
+        var converter = property.FindTypeMapping()?.Converter ?? property.GetValueConverter();
+
         if (converter is null)
             return BuildTypedWriter<T>(propertyInfo, dataTypeName);
 
@@ -288,7 +330,8 @@ internal static class EfModel
         IReadOnlyProperty property,
         PropertyInfo propertyInfo)
     {
-        var converter = property.GetValueConverter() ?? property.FindTypeMapping()?.Converter;
+        var converter = property.FindTypeMapping()?.Converter ?? property.GetValueConverter();
+
         if (converter is not null)
         {
             var providerType = Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType;
@@ -326,6 +369,41 @@ internal static class EfModel
             reserved => _ = ConvertId(reserved, clrType),
             (entity, reserved) => propertyInfo.SetValue(entity, ConvertId(reserved, clrType)));
     }
+
+    private static Func<IReadOnlyList<T>, CancellationToken, Action<int>> BuildKeySnapshot<T>(
+        PropertyInfo property) where T : class
+    {
+        if (property.PropertyType == typeof(int))
+            return BuildKeySnapshot(
+                property.GetMethod!.CreateDelegate<Func<T, int>>(),
+                property.SetMethod!.CreateDelegate<Action<T, int>>());
+        if (property.PropertyType == typeof(long))
+            return BuildKeySnapshot(
+                property.GetMethod!.CreateDelegate<Func<T, long>>(),
+                property.SetMethod!.CreateDelegate<Action<T, long>>());
+        if (property.PropertyType == typeof(short))
+            return BuildKeySnapshot(
+                property.GetMethod!.CreateDelegate<Func<T, short>>(),
+                property.SetMethod!.CreateDelegate<Action<T, short>>());
+
+        return BuildKeySnapshot<T, object?>(property.GetValue, property.SetValue);
+    }
+
+    private static Func<IReadOnlyList<T>, CancellationToken, Action<int>> BuildKeySnapshot<T, TKey>(
+        Func<T, TKey> get,
+        Action<T, TKey> set)
+        => (rows, ct) =>
+        {
+            var keys = new TKey[rows.Count];
+            for (var i = 0; i < rows.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                keys[i] = get(rows[i]);
+            }
+            // Only the operation's restore callback captures its rows and snapshot. The cached
+            // factory above retains the accessors, never a caller's entities or original keys.
+            return i => set(rows[i], keys[i]);
+        };
 
     private static Func<NpgsqlBinaryImporter, T, CancellationToken, ValueTask> ValueWriter<T, TV>(
         Func<T, TV> get,

@@ -7,6 +7,33 @@ public API require a new major version.
 
 ## [Unreleased]
 
+### Added
+
+- A [project documentation index](docs/README.md), architecture diagrams, mapping and PostgreSQL
+  guides, a test map, troubleshooting steps and [architecture decision records](docs/adr/README.md).
+
+### Fixed
+
+- Reject serial defaults that no longer call the owned sequence directly, preventing incorrect
+  generated-key assignment after a default change.
+- Check target column types before direct binary COPY. Empty lazy inputs now skip COPY and
+  statement-level insert triggers.
+- Apply the final composed EF converter and omit provider-generated `xmin` row versions and
+  search vectors. Ordinary CLR-backed defaults retain their existing behavior.
+- Use savepoints for generated-key operations inside enlisted transaction scopes and preserve
+  original keys on failed assignment or cancellation.
+- Wait for PostgreSQL TCP readiness in the packed-package smoke test.
+
+### Changed
+
+- Each nonempty direct insert adds one catalog query on the active connection. The input is
+  still enumerated once and the write remains one atomic COPY.
+- Cache per-model SQL, size known input buffers up front, use typed integer key reads and
+  snapshots, and skip redundant sorting for ascending keys.
+- Isolate benchmark tables in private schemas, check stored rows outside timing, bind the
+  Compose port to loopback, and add driver, small-batch and converted-column comparisons.
+- Clarify transaction ownership, RLS visibility, trigger counts and schema compatibility.
+
 ## [2.0.0] - 2026-11-22
 
 ### Changed

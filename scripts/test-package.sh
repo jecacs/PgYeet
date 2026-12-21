@@ -39,7 +39,7 @@ postgres_image="${PGYEET_TEST_POSTGRES_IMAGE:-postgres:18.6-alpine3.24@sha256:d3
 container_id="$(docker run --detach --publish 127.0.0.1::5432 \
   --env POSTGRES_PASSWORD=pgyeet-smoke --env POSTGRES_DB=pgyeet_smoke "${postgres_image}")"
 for attempt in {1..60}; do
-  if docker exec "${container_id}" pg_isready --username postgres --dbname pgyeet_smoke >/dev/null; then break; fi
+  if docker exec "${container_id}" pg_isready --host 127.0.0.1 --username postgres --dbname pgyeet_smoke >/dev/null; then break; fi
   if (( attempt == 60 )); then docker logs "${container_id}"; exit 1; fi
   sleep 1
 done

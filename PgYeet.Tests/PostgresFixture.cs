@@ -16,12 +16,13 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public DbContextOptions<TestDbContext> Options { get; private set; } = null!;
 
+    public DbContextOptions<TContext> CreateOptions<TContext>() where TContext : DbContext =>
+        new DbContextOptionsBuilder<TContext>().UseNpgsql(_container.GetConnectionString()).Options;
+
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
-        Options = new DbContextOptionsBuilder<TestDbContext>()
-            .UseNpgsql(_container.GetConnectionString())
-            .Options;
+        Options = CreateOptions<TestDbContext>();
 
         await using var db = new TestDbContext(Options);
         await db.Database.EnsureCreatedAsync();

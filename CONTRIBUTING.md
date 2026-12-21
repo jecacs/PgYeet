@@ -73,6 +73,9 @@ the normal xUnit run. It executes the release workflow's Bash steps without cont
 
 ## Design and code guidelines
 
+Start with the [architecture diagrams](docs/ARCHITECTURE.md) and the
+[decision records](docs/adr/README.md) for the behavior you plan to change.
+
 - Preserve the one-operation, one-provider scope unless a broader direction has been agreed first.
 - Keep the supported public API centered on `DbSet<T>.YeetAsync`.
 - Treat public signatures, parameter names, exceptions, and XML documentation as compatibility surface.
@@ -90,6 +93,9 @@ PgYeet intentionally bypasses EF Core's change tracker and `SaveChanges` pipelin
 the documented semantics or update the public contract and changelog accordingly.
 
 ## Tests
+
+Use the [test map](docs/TESTING.md#test-map) to find existing regression cases and the
+[focused commands](docs/TESTING.md#focused-runs) to reproduce them.
 
 Every behavior change should have a test at the lowest useful level. Integration behavior must be
 verified against real PostgreSQL, not an in-memory provider.
@@ -111,6 +117,10 @@ Do not describe a small representative type set as “all PostgreSQL types.” N
 targeted tests for the exact Npgsql mappings being promised.
 
 ## Documentation
+
+The [documentation index](docs/README.md) lists the guides by task. Update the implementation
+guides when control flow, mapping or SQL changes. Record a replacement decision when an
+[architectural trade-off changes](docs/adr/README.md#changing-a-decision).
 
 Update documentation in the same pull request when behavior, compatibility, packaging, or operational
 requirements change:
@@ -135,8 +145,9 @@ docker compose up -d
 dotnet run -c Release --project Bench
 ```
 
-The harness truncates its `users` table between iterations. Use only the disposable database configured
-by `docker-compose.yml`.
+The harness creates and drops its own schema and truncates its own table between iterations.
+Use the disposable Compose database or set `PGYEET_BENCH_CONNECTION_STRING` for another throwaway
+instance. See [the benchmark guide](docs/BENCHMARKS.md) for validation and filtering instructions.
 
 When reporting results, include the commit, date, hardware, OS, .NET runtime, PostgreSQL version,
 dependency versions, job settings, full result table, and run-to-run variability. Never replace a

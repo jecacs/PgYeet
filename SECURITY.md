@@ -55,17 +55,23 @@ those layers may have different logging behavior.
 PostgreSQL permissions, constraints, row-level security, and triggers remain authoritative. PostgreSQL
 rejects direct `COPY FROM` into an RLS-enabled table for an ordinary non-bypass role. PgYeet's
 generated-key path uses a temporary-table `COPY` followed by target-table `INSERT`, so the target's
-normal RLS policy applies to that insert. Do not grant `BYPASSRLS` merely to make the direct path work.
+insert policy applies. The new row must also pass the role's SELECT policy for `RETURNING`.
+Keep that policy scoped to the rows the role may read. Do not grant `BYPASSRLS` to make direct COPY work.
 
 Grant the application role only the privileges required by the chosen path:
 
 - target-table insert privileges;
 - identity/sequence privileges when the table requires them;
-- database temporary-table privileges for generated-key write-back.
+- database temporary-table privileges and `SELECT` on the returned key column for generated-key write-back.
 
 The EF model is executable application configuration. Do not derive model metadata such as store types
 from untrusted tenant input. Dynamic schema or table names are quoted, but untrusted parties must not be
 allowed to redefine the model itself.
+
+Direct COPY validates target column type identities on the active connection before sending values.
+This check does not lock the schema across both statements. Coordinate incompatible DDL and
+sequence changes with application rollouts. In particular, keep the same schema and search path
+throughout each operation.
 
 PgYeet does not add an automatic retry layer. After an unknown network or server outcome, a blind retry
 may duplicate a non-idempotent insert. Applications that retry must establish their own idempotency

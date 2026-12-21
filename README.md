@@ -19,7 +19,9 @@ path plus optional identity/serial key write-back.
 > changes require a new major version.
 
 📖 **Start with the [usage guide](docs/USAGE.md)** for complete examples, transaction semantics,
-the mapping support matrix, and operational caveats.
+the mapping support matrix, and operational caveats. The [documentation index](docs/README.md)
+also covers [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md) and
+[troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Why PgYeet
 
@@ -32,6 +34,10 @@ the mapping support matrix, and operational caveats.
 - **MIT licensed.** Use it in commercial and open-source software under the terms of [the license](LICENSE).
 
 ## Install
+
+The examples below install the released package. This branch also describes changes listed
+under [Unreleased](CHANGELOG.md#unreleased). For the exact behavior of 2.0.0, use its
+[tagged usage guide](https://github.com/jecacs/PgYeet/blob/v2.0.0/docs/USAGE.md).
 
 ```bash
 dotnet add package PgYeet --version 2.0.0
@@ -94,12 +100,17 @@ The two snippets are alternatives. Calling both inserts the rows twice.
 
 | Path | Database work | Input handling | CLR key values |
 | --- | --- | --- | --- |
-| Generated keys | Temp-table `COPY`, then `INSERT … RETURNING` | Buffered when a supported identity exists | Assigned to the objects |
-| Direct | One binary `COPY` into the target table | Enumerated once | Left unchanged |
+| Generated keys | Sequence check, temp-table `COPY`, then `INSERT … RETURNING` | Buffered when a supported identity exists | Assigned to the objects |
+| Direct | Column-type check, then one binary `COPY` into the target table | Enumerated once | Left unchanged |
 
 Entities with caller-assigned keys use the direct path automatically. Setting
 `returnGeneratedKeys: false` also selects it for identity-backed entities while PostgreSQL still
 generates the stored identity values.
+
+Each nonempty direct insert queries the PostgreSQL catalog once to check the physical column types.
+This catches incompatible changes such as replacing `integer` with `real`, where both types accept
+four bytes with different meanings. Coordinate migrations with writers. Do not change the schema
+or reset sequences during an insert.
 
 ## Transactions
 
@@ -115,8 +126,9 @@ await db.AuditEvents.YeetAsync(events, returnGeneratedKeys: false, ct: cancellat
 await transaction.CommitAsync(cancellationToken);
 ```
 
-Without an ambient transaction, the generated-key path creates and owns an Npgsql transaction. The
-direct path is a single atomic PostgreSQL `COPY` statement.
+An enlisted `TransactionScope` also owns the outcome. Enable async flow for asynchronous calls.
+Without an existing transaction, the generated-key path creates and owns an Npgsql transaction.
+The direct path checks the catalog and writes all rows in a single atomic PostgreSQL `COPY` statement.
 
 Generated keys are written to CLR objects before an ambient transaction is committed. If the caller
 later rolls that transaction back, the objects still retain those key values even though the rows no
@@ -144,7 +156,7 @@ The 2.0 contract is intentionally explicit:
 | Caller-assigned keys, including `Guid` | Yes; set them before the call |
 | Single-column integer identity/serial key write-back | Yes |
 | Integer-backed strongly typed identity with an EF converter | Yes |
-| Computed columns | Omitted so PostgreSQL computes them |
+| Computed columns, generated search vectors and `xmin` row versions | Omitted. Reload the row to obtain server-generated values |
 | Optional/default-backed shadow properties | Omitted |
 | Required shadow properties with no database value | Rejected |
 | Field-only properties; identity keys without CLR getter/setter | Rejected |
@@ -165,19 +177,20 @@ replace an unset CLR value. Server-computed columns are different: PgYeet omits 
 
 Generated-key correlation requires a normal positive-increment, non-cyclic PostgreSQL identity/serial
 sequence. PgYeet checks the EF mapping and, before starting COPY, queries the PostgreSQL catalogs to
-verify the actual backing sequence. A missing sequence, non-positive increment, or cyclic sequence is
-rejected before rows are copied. This runtime check catches schema drift such as an out-of-band
-`ALTER SEQUENCE`.
+verify the backing sequence. A serial column must use a direct `nextval` default on its owned sequence.
+PgYeet rejects missing sequences, non-positive increments, cycles and changed serial defaults before COPY.
 
 Triggers or rules may enforce constraints, but they must not replace or reorder generated key values.
 In particular, identity-rewriting `BEFORE INSERT` triggers are unsupported. PgYeet detects a trigger
 that filters or multiplies rows when the returned key count changes; arbitrary same-count key rewriting
-cannot be correlated safely and remains outside the contract.
+cannot be correlated safely and remains outside the contract. Separate inserts executed by triggers
+do not contribute to the reported count.
 
 PostgreSQL does not permit `COPY FROM` into a table with row-level security enabled for an ordinary
 non-bypass role, so the direct path is unavailable for such a table. The generated-key path copies into
 a temporary table and then executes `INSERT` against the target; normal target-table RLS policies still
-decide whether that `INSERT` is allowed.
+decide whether that `INSERT` is allowed. The role also needs permission to read the key and an RLS
+policy that makes the inserted row visible for `RETURNING`.
 
 See [Supported mappings and limitations](docs/USAGE.md#supported-mappings-and-limitations) for the
 normative details.
@@ -187,7 +200,7 @@ normative details.
 1. PgYeet builds a column map from the runtime EF `IModel` and caches it per model and entity type.
 2. Each non-converted scalar property gets a typed writer paired with Npgsql's generic binary writer;
    PgYeet does not box those values itself.
-3. The direct path writes rows to the target table with one binary `COPY`.
+3. The direct path checks the target column types on the current connection and streams one binary `COPY`.
 4. The generated-key path validates the real backing sequence, copies rows and an ordinal to a temporary
    table, inserts them into the target, reads `RETURNING` values, and assigns the keys to the original
    objects.
@@ -208,8 +221,8 @@ docker compose up -d
 dotnet run -c Release --project Bench
 ```
 
-> The benchmark truncates its `users` table between iterations. Run it only against the throwaway
-> database configured by the repository's Docker Compose file.
+> The benchmark creates a private schema, truncates its own table between iterations and
+> drops both during cleanup. Use only a disposable database. See [the setup guide](docs/BENCHMARKS.md).
 
 ## Build and test
 
@@ -236,7 +249,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and
 | `PgYeet/` | Library and NuGet package |
 | `PgYeet.Tests/` | xUnit integration and guard tests |
 | `Bench/` | BenchmarkDotNet harness |
-| `docs/` | Usage, benchmark, and release documentation |
+| [`docs/`](docs/README.md) | Usage, engineering guides, decision records and release instructions |
 | `.github/workflows/` | CI and trusted NuGet publishing |
 
 ## Support and security
