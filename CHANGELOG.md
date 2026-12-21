@@ -7,6 +7,8 @@ public API require a new major version.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-21
+
 ### Added
 
 - A [project documentation index](docs/README.md), architecture diagrams, mapping and PostgreSQL
@@ -141,7 +143,8 @@ Initial release.
   tests, and the BenchmarkDotNet harness.
 - NuGet trusted publishing workflow.
 
-[Unreleased]: https://github.com/jecacs/PgYeet/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/jecacs/PgYeet/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/jecacs/PgYeet/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jecacs/PgYeet/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/jecacs/PgYeet/compare/v0.2.1...v1.0.0
 [0.2.1]: https://github.com/jecacs/PgYeet/compare/v0.2.0...v0.2.1

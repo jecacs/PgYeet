@@ -2,10 +2,10 @@
 
 ## Scope
 
-These architecture decision records (ADRs) describe the source at this revision, including
-[unreleased changes](../../CHANGELOG.md#unreleased). They reconstruct the reasoning from the
-implementation and tests. The numbers group related decisions. For the behavior of an installed
-package, consult its release tag, such as [v2.0.0](https://github.com/jecacs/PgYeet/tree/v2.0.0).
+These architecture decision records (ADRs) describe the source at this revision. They reconstruct
+the reasoning from the implementation and tests. The numbers group related decisions. For the
+behavior of an installed package, consult its release tag, such as
+[v2.1.0](https://github.com/jecacs/PgYeet/tree/v2.1.0).
 
 ## When to consult a record
 

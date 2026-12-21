@@ -4,7 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <UsePackedPgYeet Condition="'$(UsePackedPgYeet)' == ''">false</UsePackedPgYeet>
-    <PgYeetPackageVersion Condition="'$(PgYeetPackageVersion)' == ''">2.0.0</PgYeetPackageVersion>
+    <PgYeetPackageVersion Condition="'$(PgYeetPackageVersion)' == ''">2.1.0</PgYeetPackageVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(UsePackedPgYeet)' != 'true'">

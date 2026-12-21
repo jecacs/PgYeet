@@ -7,8 +7,8 @@ This is the maintainer checklist for producing an immutable NuGet release. It co
 The canonical release path is a version tag consumed by the repository's trusted-publishing workflow.
 No long-lived NuGet API key belongs in the repository or a local script.
 
-The [PgYeet 2.0.0 release notes](../CHANGELOG.md) document the move to .NET 11 and EF Core/Npgsql 11.
-This framework and dependency change requires a new major version. The commands below use 2.0.0.
+The [PgYeet 2.0.0 release notes](../CHANGELOG.md#200---2026-11-22) document the move to .NET 11
+and EF Core/Npgsql 11. The commands below use 2.1.0, which retains that framework and dependency line.
 
 ## Version policy
 
@@ -30,14 +30,14 @@ package contents.
 
 ## 1. Choose and synchronize the version
 
-For a release such as `2.0.0`, align:
+For a release such as `2.1.0`, align:
 
 - the library project `Version`;
 - package release notes;
 - `README.md` installation examples and status;
 - `README.nuget.md` installation examples;
 - the dated section in `CHANGELOG.md`;
-- the Git tag `v2.0.0`.
+- the Git tag `v2.1.0`.
 
 Keep an empty `[Unreleased]` section at the top of the changelog for subsequent work. The release date is
 the date the tag is created, not the date drafting began.
@@ -45,7 +45,7 @@ the date the tag is created, not the date drafting began.
 Search for stale versions and pre-release language:
 
 ```bash
-rg -n "0[.]1[.]0|0[.]2[.]|v0[.]|Unreleased|preview|prerelease" \
+rg -n "2[.]0[.]0|0[.]1[.]0|0[.]2[.]|v0[.]|Unreleased|preview|prerelease" \
   README.md README.nuget.md CHANGELOG.md docs PgYeet
 ```
 
@@ -151,8 +151,8 @@ dotnet pack PgYeet/PgYeet.csproj \
 
 Expected outputs:
 
-- `PgYeet.2.0.0.nupkg`;
-- `PgYeet.2.0.0.snupkg`.
+- `PgYeet.2.1.0.nupkg`;
+- `PgYeet.2.1.0.snupkg`.
 
 Package validation must pass. Do not ignore an API, dependency, framework, or package-layout diagnostic
 without documenting why it is intentional.
@@ -162,8 +162,8 @@ without documenting why it is intentional.
 List both archives:
 
 ```bash
-unzip -l artifacts/PgYeet.2.0.0.nupkg
-unzip -l artifacts/PgYeet.2.0.0.snupkg
+unzip -l artifacts/PgYeet.2.1.0.nupkg
+unzip -l artifacts/PgYeet.2.1.0.snupkg
 ```
 
 The main package must contain:
@@ -181,8 +181,8 @@ The symbol package must contain a portable PDB with SourceLink information for `
 Inspect generated metadata and the rendered README:
 
 ```bash
-unzip -p artifacts/PgYeet.2.0.0.nupkg PgYeet.nuspec
-unzip -p artifacts/PgYeet.2.0.0.nupkg README.nuget.md
+unzip -p artifacts/PgYeet.2.1.0.nupkg PgYeet.nuspec
+unzip -p artifacts/PgYeet.2.1.0.nupkg README.nuget.md
 ```
 
 Confirm that the package exposes only the intended public API. In particular, internal COPY and mapping
@@ -204,7 +204,7 @@ bytes, starts its own PostgreSQL container, and verifies inserts, generated keys
 and transaction rollback on .NET 11:
 
 ```bash
-bash scripts/test-package.sh artifacts/PgYeet.2.0.0.nupkg
+bash scripts/test-package.sh artifacts/PgYeet.2.1.0.nupkg
 ```
 
 The script uses `packages.packed.lock.template.json` for the consumer's complete remote dependency
@@ -220,9 +220,9 @@ are needed.
 After the release commit is reviewed, merged, and all gates pass:
 
 ```bash
-git tag -a v2.0.0 -m "PgYeet 2.0.0"
-git show v2.0.0 --stat
-git push origin v2.0.0
+git tag -a v2.1.0 -m "PgYeet 2.1.0"
+git show v2.1.0 --stat
+git push origin v2.1.0
 ```
 
 The tag version, project version, changelog, package metadata, and generated filenames must agree
@@ -273,7 +273,7 @@ After NuGet indexing completes, verify:
 - the .NET 11 dependency group is correct;
 - the symbol package was accepted;
 - source navigation resolves to the tagged commit;
-- `dotnet add package PgYeet --version 2.0.0` restores from nuget.org;
+- `dotnet add package PgYeet --version 2.1.0` restores from nuget.org;
 - the GitHub tag points to the reviewed release commit;
 - the automatically created GitHub Release contains the package, symbols, both checksum files, and
   Sigstore bundle;

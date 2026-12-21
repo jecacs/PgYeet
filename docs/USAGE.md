@@ -1,8 +1,8 @@
 # PgYeet — Usage Guide
 
-This guide defines the public behavior of the source at this revision. It includes
-[unreleased changes](../CHANGELOG.md#unreleased). For an installed package, use its matching
-Git tag, for example [the 2.0.0 guide](https://github.com/jecacs/PgYeet/blob/v2.0.0/docs/USAGE.md).
+This guide defines the public behavior of the source at this revision. For an installed package,
+use its matching Git tag, for example
+[the 2.1.0 guide](https://github.com/jecacs/PgYeet/blob/v2.1.0/docs/USAGE.md).
 See the [documentation index](README.md) for the architecture and maintainer guides.
 
 PgYeet has one supported public operation:
@@ -38,11 +38,11 @@ Task<int> YeetAsync<T>(
 ## Installation and compatibility
 
 ```bash
-dotnet add package PgYeet --version 2.0.0
+dotnet add package PgYeet --version 2.1.0
 ```
 
 ```xml
-<PackageReference Include="PgYeet" Version="2.0.0" />
+<PackageReference Include="PgYeet" Version="2.1.0" />
 ```
 
 The package aligns its target framework with the EF Core and Npgsql provider major:
