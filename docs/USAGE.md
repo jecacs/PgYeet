@@ -1,8 +1,9 @@
 # PgYeet — Usage Guide
 
-This guide is the normative description of PgYeet 2.0 behavior. For the project overview, see the
-[README](../README.md). For measured performance and reproduction rules, see
-[BENCHMARKS.md](BENCHMARKS.md).
+This guide defines the public behavior of the source at this revision. It includes
+[unreleased changes](../CHANGELOG.md#unreleased). For an installed package, use its matching
+Git tag, for example [the 2.0.0 guide](https://github.com/jecacs/PgYeet/blob/v2.0.0/docs/USAGE.md).
+See the [documentation index](README.md) for the architecture and maintainer guides.
 
 PgYeet has one supported public operation:
 
@@ -164,8 +165,8 @@ var inserted = await db.Users.YeetAsync(
 For an identity-backed entity, the identity column is omitted and PostgreSQL still generates the stored
 value. PgYeet simply leaves the corresponding CLR property unchanged.
 
-The direct path issues one binary `COPY` against the target table and enumerates the input once without
-converting it to an array. This allows lazy input:
+The direct path enumerates the input once. After finding a first row, it queries the catalog once
+on the active connection and then streams one binary `COPY` into the target table. The input can be lazy.
 
 ```csharp
 static IEnumerable<User> GenerateUsers(int count)
@@ -186,8 +187,18 @@ var inserted = await db.Users.YeetAsync(
     ct: cancellationToken);
 ```
 
-The sequence must be synchronous `IEnumerable<T>`. PgYeet does not accept `IAsyncEnumerable<T>` in
-2.0. Each yielded entity must be non-null and valid for the mapped PostgreSQL columns. The public
+The catalog check compares the PostgreSQL type identity of each target column with the type resolved
+from the EF mapping, including columns containing only nulls. Type aliases can identify the same type.
+Length, precision and constraints are still enforced by PostgreSQL. A missing column or a type mismatch
+fails before COPY. For example, an old application writing four-byte integers to a column migrated to
+`real` could otherwise store an unintended floating-point value.
+
+The live check runs for every nonempty direct insert. It cannot protect against a change between the
+check and COPY. Keep the target schema and search path stable during the operation, and coordinate
+incompatible migrations with all application versions still writing to the table.
+
+The sequence must be synchronous `IEnumerable<T>`. PgYeet does not accept `IAsyncEnumerable<T>`.
+Each yielded entity must be non-null and valid for the mapped PostgreSQL columns. The public
 result is `Int32`. If a lazy direct stream attempts to yield more than `Int32.MaxValue` rows, PgYeet
 throws before starting the next row and disposes the binary importer without completing it, so
 PostgreSQL aborts the whole COPY rather than committing a prefix.
@@ -228,8 +239,9 @@ generated-key write-back or correlation mechanism; do not rely on database gener
 
 ## Value converters and strongly typed IDs
 
-Scalar EF value converters are supported. PgYeet converts each value to the provider type before
-writing it:
+PgYeet uses the converter from the final EF type mapping. If EF composes a custom converter
+with another conversion, PgYeet writes the final provider type. For example, a wrapper converted
+to a Boolean and stored as an integer is written as an integer. A simpler enum mapping follows.
 
 ```csharp
 public enum AccountState
@@ -290,6 +302,12 @@ await db.AuditEvents.YeetAsync(
 await transaction.CommitAsync(cancellationToken);
 ```
 
+An enlisted `System.Transactions.TransactionScope` also owns the outcome. Enable
+`TransactionScopeAsyncFlowOption.Enabled` and open the connection inside the scope. For a sequence
+of operations that must share one PostgreSQL session, keep the same context and connection open
+until the work is finished. Disabling enlistment changes transaction ownership. This guidance covers
+a single database connection and makes no distributed-transaction guarantee.
+
 The caller owns commit and rollback. Disposing the transaction without committing rolls back the
 database changes. The generated-key path creates a savepoint for each call. On failure it attempts to
 roll back to that savepoint and restore the original key values, preserving earlier caller work.
@@ -314,15 +332,15 @@ Reset or reload those objects before reusing them.
 
 - The generated-key path starts an Npgsql transaction, commits it on success, and rolls it back on
   failure.
-- The direct path is one atomic PostgreSQL `COPY` statement. PgYeet does not create an application-level
-  transaction around multiple calls.
+- The direct path performs a read-only type check followed by one atomic PostgreSQL `COPY`
+  statement. PgYeet does not create an application-level transaction around multiple calls.
 
 If a generated-key operation fails after CLR key assignment, PgYeet attempts to restore every original
 key value before rethrowing. A cleanup failure is attached to the original exception's `Data` so the
 database or cancellation error remains primary.
 
-The generated-key path requires the current EF transaction to expose an `NpgsqlTransaction`. A wrapped
-or non-Npgsql transaction is rejected rather than silently ignored.
+An explicit EF transaction must expose an `NpgsqlTransaction`. For an enlisted scope PgYeet
+uses a savepoint on the current PostgreSQL connection. It never completes the caller's scope.
 
 ## Cancellation
 
@@ -399,7 +417,11 @@ omits.
 ### Computed columns
 
 Properties configured with `HasComputedColumnSql` are omitted from COPY and the target insert so
-PostgreSQL can compute them. PgYeet 2.0 does not read computed values back.
+PostgreSQL can compute them. This also applies to Npgsql generated search vectors configured
+with `HasGeneratedTsVectorColumn` and to system-managed `xmin` concurrency tokens configured with
+`IsRowVersion()`. These columns are generated on add and update, and EF marks them to be ignored
+on insert. PgYeet writes back only the primary key. Reload the stored row before relying on
+computed values or using the row version for an optimistic concurrency check.
 
 ### Shadow properties
 
@@ -417,7 +439,7 @@ Map required data to a CLR property or configure the database to supply it.
 
 ## Supported mappings and limitations
 
-| Mapping or behavior | 2.0 status | Notes |
+| Mapping or behavior | Support | Notes |
 | --- | --- | --- |
 | Single table per entity | Supported | Schema and identifiers come from the runtime EF model |
 | Scalar CLR properties | Supported | Subject to the matching Npgsql provider's type mapping |
@@ -427,7 +449,7 @@ Map required data to a CLR property or configure the database to supply it.
 | Integer-backed strongly typed identity | Supported | Requires a reversible EF converter |
 | Caller-assigned keys | Supported | Set values before the call |
 | Caller-assigned composite keys | Conditional | Every component must be an insertable scalar and supplied by the caller |
-| Computed columns | Supported by omission | Values are not read back |
+| Computed columns, generated search vectors and `xmin` | Supported by omission | Values are not read back |
 | Optional/default-backed shadow columns | Supported by omission | PostgreSQL supplies the value |
 | Required shadow column with no database value | Rejected | PgYeet cannot read it from the object |
 | Field-only property | Rejected | Map a readable CLR property; field values must not be silently omitted |
@@ -440,6 +462,7 @@ Map required data to a CLR property or configure the database to supply it.
 | Store-generated UUID/default/HiLo primary key | Rejected | PgYeet bypasses EF value generation |
 | Composite generated key | Not supported | No key-correlation protocol |
 | Descending or cyclic identity | Rejected | Generated-key correlation requires increasing values |
+| Incompatible direct COPY column type | Rejected | Catalog check before each nonempty direct COPY |
 | Missing or incompatible identity/serial backing sequence | Rejected | Generated-key path checks the live PostgreSQL catalogs before COPY |
 | Non-primary-key identity/serial column | Rejected | PgYeet reads back only one primary-key value |
 | Entity with only generated/computed columns | Rejected | At least one insertable CLR-backed column is required |
@@ -465,18 +488,22 @@ Generated-key write-back requires:
 - no trigger or rule that replaces or reorders generated key values.
 
 PgYeet includes an ordinal in the staging table and inserts in that order. It validates that
-`RETURNING` produces exactly one key per input row and sorts the returned numeric keys before assignment.
-This protects against returned-row ordering differences under the documented monotonic-key assumption.
+`RETURNING` produces exactly one key per input row. PgYeet sorts the keys before assignment only
+when they arrive out of order. The algorithm relies on increasing generated keys
+in insertion order, even when the sequence contains gaps.
 
 PgYeet first rejects explicit non-positive or cyclic identity annotations during model inspection.
 After it opens the generated-key transaction—but before it creates the staging table or starts
-COPY—it resolves the actual backing sequence with `pg_get_serial_sequence` and reads `pg_sequence`.
-The operation is rejected if PostgreSQL exposes no backing sequence, if its current increment is not
-positive, or if it is cyclic. This database preflight applies to both identity and serial columns and
-catches drift after migration, including `ALTER SEQUENCE` changes made outside the EF model.
+COPY—it resolves the owned sequence with `pg_get_serial_sequence` and reads `pg_sequence`.
+Missing, descending and cyclic sequences are rejected. For serial columns, ownership alone does not
+identify the current default. PgYeet also checks that the column default calls the built-in
+`nextval` directly on that sequence. Replacing the default with another sequence or applying
+arithmetic to the result is unsupported. Do not reset or alter sequences during a batch.
 
-A trigger that filters a row or multiplies rows changes the returned count; PgYeet throws instead of
-assigning an obviously incomplete key set. An identity-rewriting `BEFORE INSERT` trigger can preserve
+PgYeet throws if the number of keys from the top-level `INSERT … RETURNING` differs from the
+input count, for example when a `BEFORE INSERT` trigger filters a row. A separate insert issued
+by a trigger does not add a key to that result. Both paths report the top-level row count only.
+An identity-rewriting `BEFORE INSERT` trigger can preserve
 the returned count while breaking input-to-key correlation, so such triggers are unsupported. PgYeet
 cannot reliably detect arbitrary same-count key rewriting.
 
@@ -498,7 +525,11 @@ Direct path:
 Generated-key path additionally needs:
 
 - permission to create temporary tables in the database;
-- permission to read the returned identity value.
+- `SELECT` privilege on the returned key column.
+
+For an RLS-protected target, the insert policy must accept the new row and the role's SELECT policy
+must make that row visible for `RETURNING`. Column privileges alone cannot provide this visibility.
+Scope the policy to the application's authorized rows.
 
 Use least privilege. Test the exact production role; owner or superuser credentials can hide missing
 grants.
@@ -537,6 +568,9 @@ Remove credentials and production data before sharing logs or reproductions.
 
 ## Errors
 
+Use [Troubleshooting](TROUBLESHOOTING.md) to identify the failing phase, interpret SQLSTATE
+and decide whether the transaction can be recovered.
+
 PgYeet does not wrap every provider exception. The main categories are:
 
 | Exception | Typical meaning |
@@ -556,8 +590,9 @@ ordinary non-bypass role, so PgYeet's direct path cannot be used there. The gene
 into a temporary table and then uses `INSERT` for the target; the target's normal RLS policy applies to
 that statement.
 
-An empty materialized collection returns zero. A lazy sequence that yields no rows also inserts nothing,
-but PgYeet may still need to inspect the model and connection before discovering that it is empty.
+An empty materialized collection and an empty lazy sequence both return zero without issuing COPY
+or firing INSERT statement triggers. A lazy sequence may still require model inspection and opening
+the connection before PgYeet can discover that it is empty.
 
 ## Retries and concurrency
 

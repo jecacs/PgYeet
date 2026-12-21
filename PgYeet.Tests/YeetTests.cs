@@ -489,7 +489,7 @@ public sealed class YeetTests : IClassFixture<PostgresFixture>, IAsyncLifetime
             Email = $"p{i}@example.com",
             IsActive = i % 2 == 0,
             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            Score = i % 3 == 0 ? (int?)null : i,
+            Score = i % 3 == 0 ? null : i,
             Status = Status.Active,
         }).ToArray();
 }

@@ -16,13 +16,14 @@ objects themselves.
 
 ## Harness
 
-The current benchmark project compares three operations:
+The current benchmark project compares four operations.
 
 | Benchmark method | Meaning |
 | --- | --- |
 | `EfCore_AddRange` | EF Core `AddRange` followed by `SaveChangesAsync` |
 | `PgYeet_Copy` | PgYeet generated-key path |
-| `PgYeet_Copy_NoIds` | PgYeet direct path with `returnGeneratedKeys: false` |
+| `PgYeet_Copy_NoIds` | PgYeet column-type check and direct COPY with `returnGeneratedKeys: false` |
+| `Npgsql_Copy` | Handwritten binary COPY with explicit driver types, without EF or a catalog check |
 
 Interpret generated-key write-back and direct COPY separately because they perform different work.
 EFCore.BulkExtensions.PostgreSql `10.0.1` fails with `MissingMethodException` against EF Core 11,
@@ -41,25 +42,88 @@ CREATE TABLE users (
 );
 ```
 
-The harness uses:
+The scalar suite covers 10, 1,000, 10,000 and 100,000 rows. A separate converted suite uses
+1,000 rows with `IsActive` stored as an integer via EF's Boolean converter. The handwritten
+comparator performs the equivalent conversion explicitly. Together these make 20 cases.
 
-- row counts of 1,000, 10,000, and 100,000;
-- BenchmarkDotNet `RunStrategy.Monitoring`;
-- one complete insert workload per measured invocation (`InvocationCount=1`);
-- three warmup iterations;
-- ten measured iterations;
-- `MemoryDiagnoser`;
-- a table truncation and identity reset before every iteration.
+Both suites use the same measurement settings.
+
+- Prebuilt input arrays with unique names, fixed-width email addresses and UTC timestamps
+- BenchmarkDotNet `RunStrategy.Monitoring`
+- One complete insert workload per measured invocation (`InvocationCount=1`)
+- Three warmup iterations and ten measured iterations
+- `MemoryDiagnoser`
+- Table truncation and identity reset before every iteration
+
+Outside the measured invocation, cleanup checks the reported row count and reads each row back on
+another connection. It checks every field, the link between each generated key and its input marker,
+and that both direct methods leave the input keys unchanged. A validation failure invalidates the run.
+The handwritten comparator helps quantify the cost of the EF mapping, catalog check and other library
+work together. It does not isolate a single component.
 
 The current harness targets `net11.0` and references the repository's current PgYeet project plus the
 dependency versions declared in [`Bench/Bench.csproj`](../Bench/Bench.csproj). Inspect that project
 before every run and record the resolved package graph. A new result from this harness is not directly
 comparable with the older `net8.0` baseline below unless the runtime and dependency change is labeled.
-No benchmark result for the .NET 11 / PgYeet 2.0 line has been recorded here yet.
+The development measurements below use the updated .NET 11 harness.
 
 The harness uses BenchmarkDotNet `0.16.0-preview.2` for .NET 11 support because `0.15.8` cannot run
 `net11.0` benchmarks. This preview dependency is used only by `Bench`. Benchmark jobs continue to
 use normal out-of-process execution.
+
+## .NET 11 development measurements, 2026-12-21
+
+These measurements compare local project references. The baseline uses the library at
+`18d8a1c9e96dfef4335f21feddbcf920ff40e865`. The updated run uses the unreleased working
+tree based on that commit. Both use the revised harness described above. The baseline selected
+`--filter '*PgYeet_Copy*'` to measure the two library paths. The updated run selected all 20
+cases. Each run used a separate disposable PostgreSQL container on a random loopback port.
+
+- CachyOS x64, AMD Ryzen 9 5950X, 16 physical / 32 logical cores, 31.25 GiB RAM
+- SDK 11.0.100, runtime 11.0.0, concurrent workstation GC, EF Core and both Npgsql packages 11.0.0
+- BenchmarkDotNet 0.16.0-preview.2 with the Monitoring job above
+- PostgreSQL `18.6-alpine3.24` at digest `sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2`
+- Updated source manifest SHA-256 `67caadfcc7c4e0ab67f007aa101d5bb1c6f8b821f3de486fb38645db204ce19b`
+
+To identify the measured tree, run this command from the repository root on Linux.
+
+```bash
+printf '%s\n' Bench/*.cs Bench/*.csproj Bench/packages.lock.json PgYeet/*.cs PgYeet/*.csproj \
+  PgYeet/packages.lock.json Directory.Build.props global.json | LC_ALL=C sort | xargs sha256sum | sha256sum
+```
+
+Each row reports one batch. The last two columns give the baseline mean ± standard deviation and
+managed allocation where measured. BenchmarkDotNet reports KB in units of 1,024 bytes.
+
+| Model | Rows | Method | Mean | StdDev | Allocated | Baseline time | Baseline allocated |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Scalar | 10 | `EfCore_AddRange` | 8.447 ms | 5.1662 ms | 148.91 KB | — | — |
+| Scalar | 10 | `PgYeet_Copy` | 10.927 ms | 4.1367 ms | 70.83 KB | 9.216 ms ± 1.6205 ms | 70.92 KB |
+| Scalar | 10 | `PgYeet_Copy_NoIds` | 5.630 ms | 0.3797 ms | 61.63 KB | 4.740 ms ± 0.3473 ms | 59.16 KB |
+| Scalar | 10 | `Npgsql_Copy` | 4.133 ms | 0.3098 ms | 2.91 KB | — | — |
+| Scalar | 1000 | `EfCore_AddRange` | 103.858 ms | 32.6774 ms | 8404.32 KB | — | — |
+| Scalar | 1000 | `PgYeet_Copy` | 24.013 ms | 18.1062 ms | 119.44 KB | 24.217 ms ± 16.8496 ms | 265.48 KB |
+| Scalar | 1000 | `PgYeet_Copy_NoIds` | 11.633 ms | 1.6796 ms | 61.94 KB | 10.003 ms ± 2.3224 ms | 59.65 KB |
+| Scalar | 1000 | `Npgsql_Copy` | 15.387 ms | 16.7572 ms | 3.22 KB | — | — |
+| Scalar | 10000 | `EfCore_AddRange` | 839.871 ms | 32.2740 ms | 80197.56 KB | — | — |
+| Scalar | 10000 | `PgYeet_Copy` | 61.710 ms | 22.1804 ms | 542.91 KB | 59.968 ms ± 23.6389 ms | 2078.67 KB |
+| Scalar | 10000 | `PgYeet_Copy_NoIds` | 33.506 ms | 19.2940 ms | 61.78 KB | 28.188 ms ± 10.1764 ms | 59.16 KB |
+| Scalar | 10000 | `Npgsql_Copy` | 31.701 ms | 18.5193 ms | 2.91 KB | — | — |
+| Scalar | 100000 | `EfCore_AddRange` | 8,556.994 ms | 275.2907 ms | 792303.55 KB | — | — |
+| Scalar | 100000 | `PgYeet_Copy` | 470.473 ms | 29.2631 ms | 4960.26 KB | 475.001 ms ± 43.9763 ms | 18980.48 KB |
+| Scalar | 100000 | `PgYeet_Copy_NoIds` | 233.910 ms | 12.2714 ms | 61.78 KB | 229.754 ms ± 15.9501 ms | 59.01 KB |
+| Scalar | 100000 | `Npgsql_Copy` | 247.080 ms | 23.5310 ms | 3.22 KB | — | — |
+| Converted | 1000 | `EfCore_AddRange` | 104.529 ms | 35.433 ms | 8428.06 KB | — | — |
+| Converted | 1000 | `PgYeet_Copy` | 29.939 ms | 24.962 ms | 142.88 KB | 18.84 ms ± 14.28 ms | 289.4 KB |
+| Converted | 1000 | `PgYeet_Copy_NoIds` | 10.161 ms | 1.433 ms | 85.38 KB | 12.98 ms ± 11.06 ms | 82.3 KB |
+| Converted | 1000 | `Npgsql_Copy` | 9.019 ms | 2.284 ms | 2.91 KB | — | — |
+
+The largest allocation change was in the scalar generated-key batch of 100,000 rows, from
+18,980.48 KB to 4,960.26 KB. The direct path now checks column types before COPY, adding a
+catalog query to each nonempty call. Its 10-row mean rose from 4.740 ms to 5.630 ms. The two
+runs were sequential on a shared workstation under variable memory pressure. Many iterations
+were short and BenchmarkDotNet reported outliers. Use the results to guide further measurement.
+Refresh the complete suite on a clean commit for release claims.
 
 ## Historical baseline
 
@@ -126,15 +190,22 @@ docker compose up -d
 dotnet run --configuration Release --project Bench
 ```
 
-These commands run the current three-case .NET 11 harness. To reproduce the historical comparison,
+These commands run all .NET 11 cases. Use `dotnet run -c Release --project Bench -- --list flat`
+to inspect the available methods or pass `--filter '*ConvertedInsertBenchmark*'` after `--` to
+diagnose the converter workload separately.
+
+To reproduce the historical comparison,
 use the [referenced source commit](https://github.com/jecacs/PgYeet/commit/9dac81a955328a9199e5dca85e17d068702f71fc)
 and the exact SDK, runtime, and package stack recorded in the historical environment table. That
 stack includes EFCore.BulkExtensions.PostgreSql `8.1.3` and both of its comparator methods.
 
-The Docker Compose service and benchmark connection string are intended only for local development.
-
-> **Destructive behavior:** the harness executes `TRUNCATE TABLE users RESTART IDENTITY` before each
-> iteration. Never point it at a shared, production, or otherwise valuable database.
+The Compose port is bound to IPv4 loopback. The harness defaults to `playground` on localhost:5432.
+Set `PGYEET_BENCH_CONNECTION_STRING` to point at another disposable database, for example a container
+published on a random loopback port. Its role needs permission to create schemas. Each case creates
+a unique `pgyeet_bench_*` schema, restricts the connection search path to it, and truncates its own
+qualified table between iterations. Cleanup drops that table and schema without CASCADE. A process
+killed before cleanup may leave a schema in the disposable database. Never point Bench at shared or
+production data.
 
 BenchmarkDotNet writes scratch output to `BenchmarkDotNet.Artifacts/`. That directory is ignored because
 most files are environment-specific build output. When publishing a new baseline, copy only the selected

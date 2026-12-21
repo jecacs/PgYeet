@@ -11,14 +11,13 @@ public class User
     public DateTime CreatedAt { get; set; }
 }
 
-public class BenchDbContext : DbContext
+public class BenchDbContext(string connectionString) : DbContext
 {
     public DbSet<User> Users => Set<User>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
     {
-        if (!options.IsConfigured)
-            options.UseNpgsql("Host=localhost;Port=5432;Database=playground;Username=dev;Password=dev");
+        options.UseNpgsql(connectionString);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -29,5 +28,15 @@ public class BenchDbContext : DbContext
             e.Property(u => u.Name).HasMaxLength(200);
             e.Property(u => u.Email).HasMaxLength(320);
         });
+    }
+}
+
+// A distinct context type keeps EF's cached model separate from the scalar workload.
+public class ConvertedBenchDbContext(string connectionString) : BenchDbContext(connectionString)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<User>().Property(u => u.IsActive).HasConversion<int>();
     }
 }
